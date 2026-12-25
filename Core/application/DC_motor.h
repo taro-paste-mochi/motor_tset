@@ -1,6 +1,7 @@
 #ifndef DC_MOTOR_H
 #define DC_MOTOR_H
 #include "main.h"
+
 typedef struct {
     GPIO_TypeDef *port;
     uint16_t pin;
