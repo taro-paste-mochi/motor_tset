@@ -103,8 +103,8 @@ public:
     void receive_data();
     void receive_target_rps(int a);
     void calculate_all_kinds_of_error();
-    void set_pid_num(float a, float b,float c);
-    void limit_i_s(int a);
+    void set_pid_num(float a, float c);
+    void limit_i_s(int a ,float b);
     int get_pwm_value();
 
 private:
@@ -129,7 +129,8 @@ private:
     int _tmp_pwm_value;
     
     float _i_limit;
-    float _i_value = _ki * _all_error;
+    float _i_value;
+    int _last_target_rps;
 
 
 };

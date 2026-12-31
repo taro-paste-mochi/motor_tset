@@ -1,4 +1,5 @@
 #include "DC_motor.h"
+#include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_gpio.h"
 #include "stm32f1xx_hal_tim.h"
 #include "tim.h"
@@ -14,7 +15,12 @@
 #define ENCODE_PER_ROTATION 1060.8//x4 (13 *20.4 *4)
 #define GEAR 20.4f
 volatile int pid_pwm_value;
-bool direction;
+volatile bool direction = 1;
+volatile int target_rps;
+volatile float i_limit = 1;
+float kp = 0.1;
+float ki = 0.01;
+float kd;
 
 /*
 volatile int32_t dif_encoder;
@@ -90,15 +96,20 @@ PID::PID(){};
 PID::~PID(){};
 void PID::receive_data()
 {
-    _encoder = (int16_t)__HAL_TIM_GET_COUNTER(&htim2);//encoder/4 才是真正的一个码
+    _encoder = __HAL_TIM_GET_COUNTER(&htim2);//encoder/4 才是真正的一个码
 }
 void PID::receive_target_rps(int a)
 {
     _target_rps = a;
+    if(_last_target_rps != _target_rps)
+    {
+        _all_error = 0;
+    }
+    _last_target_rps = _target_rps;
 }
 void PID::calculate_all_kinds_of_error()
 {
-    _dif_encoder = (float)(_encoder - _last_encode)/4;
+    _dif_encoder = (float)(int16_t)(_encoder - _last_encode)/4;
     _rps = ((_dif_encoder / GEAR) /13) / 0.01;//编码器值除以减速比再除以13为真实转的圈数，再除以时间10ms就得到rps
     _last_encode = _encoder;
 
@@ -107,10 +118,15 @@ void PID::calculate_all_kinds_of_error()
     _delta_error = _error - _last_error; 
     _last_error = _error;
 }
-void PID::limit_i_s(int a)//a属于+-3
+void PID::limit_i_s(int a,float b)//a属于+-3
 {
+    _ki = b;
     _i_limit = a;
     _i_value = _ki * _all_error;
+    if(b == 0)
+    {
+        _all_error = 0;
+    }
     if(_i_value >= _i_limit && _i_value > 0)
     {
         _i_value = _i_limit;
@@ -122,10 +138,10 @@ void PID::limit_i_s(int a)//a属于+-3
         _all_error = -_i_limit / _ki;
     }
 }
-void PID::set_pid_num(float a, float b, float c)
+void PID::set_pid_num(float a, float c)
 {
     _kp = a;
-    _ki = b;
+
     _kd = c;
     _pid_value = _kp * _error + _ki * _all_error + _kd * _delta_error;
     direction = 1;
@@ -147,10 +163,12 @@ int PID::get_pwm_value()
 
 
 /*   -----以下是主函数的代码-----   */
+DC_motor motor1;
+PID motor1_pid;
 extern "C" void motor_test()
 {
     /*HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rxbuf, sizeof(rxbuf));*/
-    DC_motor motor1;
+    
     motor1.attach(Pin_t{GPIOA, GPIO_PIN_7}, Pin_t{GPIOB, GPIO_PIN_1});
 while (1)
 {
@@ -175,15 +193,13 @@ while (1)
     */
 
     //以下是PID测试(正式代码区)
-    
-    
-    
-    
-    
-    
-    
-    
-    
+    motor1.direction(direction);
+    motor1.run(pid_pwm_value);
+
+
+    //(正式代码结束)
+
+
     /*if(pid_value > 12)
     {
         pid_value = 12;
@@ -227,27 +243,16 @@ extern "C" void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
     if (htim->Instance == TIM4)
     {//tim4的中断周期为10ms
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+        /*正式代码区*/
+        motor1_pid.receive_target_rps(target_rps);
+        motor1_pid.receive_data();
+        motor1_pid.calculate_all_kinds_of_error();
+        motor1_pid.limit_i_s(i_limit, ki);
+        motor1_pid.set_pid_num(kp, kd);
+        pid_pwm_value = motor1_pid.get_pwm_value();
+
+        /*正式代码结束*/
+
         
         /*{   float i_value = ki * all_error ;
             encoder = (int16_t)__HAL_TIM_GET_COUNTER(&htim2);
